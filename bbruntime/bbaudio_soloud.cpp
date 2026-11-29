@@ -188,7 +188,11 @@ uint32_t bbPlayMusic(BBStr *path, int loop, float volume) {
 	stream.setLooping(loop != 0);
 	musicMonitors[i].length = stream.getLength();
 	stream.setFilter(0, &musicMonitors[i]);
-	return musicChannels[i] = soloud->play(stream, volume);
+	auto chan = soloud->play(stream, volume);
+	// SoLoud's constant-power pan law plays centered voices at 0.707 per channel (-3 dB).
+	// Music is a finished stereo mix and is never panned, so play it unattenuated like DirectSound.
+	soloud->setPanAbsolute(chan, 1.0f, 1.0f);
+	return musicChannels[i] = chan;
 }
 
 void bbStopChannel(uint32_t channel) {
