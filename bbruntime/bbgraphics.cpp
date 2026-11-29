@@ -15,16 +15,22 @@ public:
 	bbImage( const vector<gxCanvas*> &f ):frames(f){
 	}
 	~bbImage(){
+		//frames may share a canvas (ShareIdenticalFrames): free each canvas once
+		set<gxCanvas*> done;
 		for( int k=0;k<frames.size();++k ){
-			gx_graphics->freeCanvas( frames[k] );
+			if( done.insert( frames[k] ).second ) gx_graphics->freeCanvas( frames[k] );
 		}
 	}
 	const vector<gxCanvas*> &getFrames()const{
 		return frames;
 	}
 	void replaceFrame( int n,gxCanvas *c ){
-		gx_graphics->freeCanvas( frames[n] );
+		gxCanvas *old=frames[n];
 		frames[n]=c;
+		for( int k=0;k<frames.size();++k ){
+			if( frames[k]==old ) return;	//still used by another frame
+		}
+		gx_graphics->freeCanvas( old );
 	}
 private:
 	vector<gxCanvas*> frames;
@@ -38,6 +44,7 @@ static int gx_driver;	//current graphics driver
 static bool filter;
 static bool auto_dirty;
 static bool auto_midhandle;
+static bool share_frames;	//ShareIdenticalFrames: LoadAnimImage reuses one canvas for identical frames
 static set<bbImage*> image_set;
 static int curs_x,curs_y;
 static gxCanvas *p_canvas;
@@ -701,14 +708,46 @@ bbImage *bbLoadAnimImage( BBStr *s,int w,int h,int first,int cnt ){
 		RTEX( "Not enough frames in bitmap" );
 	}
 
+	//ShareIdenticalFrames: find frames whose pixels equal an earlier frame (same_as[k]<k)
+	vector<int> same_as( cnt );
+	for( int k=0;k<cnt;++k ) same_as[k]=k;
+	if( share_frames && pic->lock() ){
+		vector<unsigned> hash( cnt );
+		for( int k=0;k<cnt;++k ){
+			int fx=(first+k)%fpr*w,fy=(first+k)/fpr*h;
+			unsigned hs=2166136261u;
+			for( int y=0;y<h;++y ){
+				for( int x=0;x<w;++x ) hs=(hs^(pic->getPixelFast( fx+x,fy+y )&0xffffff))*16777619u;
+			}
+			hash[k]=hs;
+			for( int j=0;j<k && same_as[k]==k;++j ){
+				if( same_as[j]!=j || hash[j]!=hs ) continue;
+				int jx=(first+j)%fpr*w,jy=(first+j)/fpr*h;
+				bool eq=true;
+				for( int y=0;y<h && eq;++y ){
+					for( int x=0;x<w;++x ){
+						if( (pic->getPixelFast( fx+x,fy+y )^pic->getPixelFast( jx+x,jy+y ))&0xffffff ){ eq=false;break; }
+					}
+				}
+				if( eq ) same_as[k]=j;
+			}
+		}
+		pic->unlock();
+	}
+
 	//x,y of first frame...
 	vector<gxCanvas*> frames;
 	int src_x=first%fpr*w,src_y=first/fpr*h;
 
 	for( int k=0;k<cnt;++k ){
+		if( same_as[k]!=k ){
+			frames.push_back( frames[same_as[k]] );
+			src_x+=w;if( src_x+w>pic->getWidth() ){ src_x=0;src_y+=h; }
+			continue;
+		}
 		gxCanvas *c=gx_graphics->createCanvas( w,h,0 );
 		if( !c ){
-			for( --k;k>=0;--k ) gx_graphics->freeCanvas( frames[k] );
+			for( --k;k>=0;--k ) if( same_as[k]==k ) gx_graphics->freeCanvas( frames[k] );
 			gx_graphics->freeCanvas( pic );return 0;
 		}
 		c->blit( 0,0,pic,src_x,src_y,w,h,true );
@@ -881,6 +920,12 @@ void bbMidHandle( bbImage *i ){
 
 void bbAutoMidHandle( int enable ){
 	auto_midhandle=enable ? true : false;
+}
+
+//LoadAnimImage stores identical frames only once (frames share one canvas). Off by default.
+//Writing into one frame (ImageBuffer, GrabImage) then also changes its identical twins.
+void bbShareIdenticalFrames( int enable ){
+	share_frames=enable ? true : false;
 }
 
 int bbImageWidth( bbImage *i ){
@@ -1183,6 +1228,7 @@ bool graphics_create(){
 	freeGraphics();
 	auto_dirty=true;
 	auto_midhandle=false;
+	share_frames=false;
 	gx_graphics=gx_runtime->openGraphics( 400,300,0,0,gxGraphics::GRAPHICS_WINDOWED );
 	if( gx_graphics ){
 		curr_clsColor=0;
@@ -1319,6 +1365,7 @@ void graphics_link( void (*rtSym)( const char *sym,void *pc ) ){
 	rtSym( "HandleImage%image%x%y",bbHandleImage );
 	rtSym( "MidHandle%image",bbMidHandle );
 	rtSym( "AutoMidHandle%enable",bbAutoMidHandle );
+	rtSym( "ShareIdenticalFrames%enable",bbShareIdenticalFrames );
 	rtSym( "%ImageWidth%image",bbImageWidth );
 	rtSym( "%ImageHeight%image",bbImageHeight );
 	rtSym( "%ImageXHandle%image",bbImageXHandle );

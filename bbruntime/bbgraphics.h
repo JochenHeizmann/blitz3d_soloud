@@ -101,6 +101,7 @@ void	 bbRotateImage( bbImage *i,float angle );
 void	 bbTFormImage( bbImage *i,float a,float b,float c,float d );
 void	 bbTFormFilter( int enable );
 void	 bbAutoMidHandle( int enable );
+void	 bbShareIdenticalFrames( int enable );
 void	 bbMidHandle( bbImage *i );
 int		 bbImageWidth( bbImage *i );
 int		 bbImageHeight( bbImage *i );
