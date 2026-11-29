@@ -77,7 +77,7 @@ static bool clip( const RECT &viewport,RECT *d,RECT *s ){
 
 gxCanvas::gxCanvas( gxGraphics *g,IDirectDrawSurface7 *s,int f ):
 graphics(g),main_surf(s),surf(0),z_surf(0),flags(f),cube_mode(CUBEMODE_REFLECTION|CUBESPACE_WORLD),
-t_surf(0),cm_mask(0),locked_cnt(0),mod_cnt(0),remip_cnt(0){
+t_map(0),t_row(0),t_h(0),cm_mask(0),locked_cnt(0),mod_cnt(0),remip_cnt(0){
 
 	if( flags & CANVAS_TEX_CUBE ){
 		cube_surfs[2]=main_surf;
@@ -124,7 +124,7 @@ t_surf(0),cm_mask(0),locked_cnt(0),mod_cnt(0),remip_cnt(0){
 gxCanvas::~gxCanvas(){
 	delete[] cm_mask;
 	if( locked_cnt ) surf->Unlock( 0 );
-	if( t_surf ) t_surf->Release();
+	if( t_map ) CloseHandle( t_map );
 	releaseZBuffer();
 	main_surf->Release();
 }
@@ -132,30 +132,49 @@ gxCanvas::~gxCanvas(){
 void gxCanvas::backup()const{
 	if( flags & CANVAS_TEX_CUBE ) return;
 
-	if( !t_surf ){
+	if( !t_map ){
 		DDSURFACEDESC2 desc={sizeof(desc)};
 		if( surf->GetSurfaceDesc(&desc)<0 ) return;
-		if( desc.ddsCaps.dwCaps & DDSCAPS_SYSTEMMEMORY ) return;
+		if( desc.ddsCaps.dwCaps & DDSCAPS_SYSTEMMEMORY ) return;	//never lost
 
-		DDSURFACEDESC2 t_desc={sizeof(t_desc)};
-		t_desc.dwFlags=DDSD_CAPS|DDSD_PIXELFORMAT|DDSD_WIDTH|DDSD_HEIGHT;
-		t_desc.ddsCaps.dwCaps=DDSCAPS_OFFSCREENPLAIN|DDSCAPS_SYSTEMMEMORY;
-		t_desc.dwWidth=desc.dwWidth;t_desc.dwHeight=desc.dwHeight;
-		t_desc.ddpfPixelFormat=desc.ddpfPixelFormat;
-
-		if( graphics->dirDraw->CreateSurface( &t_desc,&t_surf,0 )<0 ){
-			t_surf=0;
-			return;
-		}
+		int row=desc.dwWidth*(desc.ddpfPixelFormat.dwRGBBitCount/8);
+		if( row<=0 || !desc.dwHeight ) return;
+		//pagefile-backed: costs commit charge, but no address space until a view is mapped
+		t_map=CreateFileMapping( INVALID_HANDLE_VALUE,0,PAGE_READWRITE,0,row*desc.dwHeight,0 );
+		if( !t_map ) return;
+		t_row=row;t_h=desc.dwHeight;
 	}
-
-	if( t_surf->Blt( 0,surf,0,DDBLT_WAIT,0 )<0 ) return;
+	copyBackup( true );
 }
 
 void gxCanvas::restore()const{
-	if( !t_surf ) return;
+	if( !t_map ) return;
+	copyBackup( false );
+}
 
-	if( surf->Blt( 0,t_surf,0,DDBLT_WAIT,0 )<0 ) return;
+//copies the pixels into the backup (save) or back, mapping at most ~1 MB of it at a time,
+//so even a nearly full address space only needs one small free block
+void gxCanvas::copyBackup( bool save )const{
+	static DWORD gran=0;
+	if( !gran ){ SYSTEM_INFO si;GetSystemInfo( &si );gran=si.dwAllocationGranularity; }
+
+	if( !lock() ) return;
+	int rows=(1<<20)/t_row;if( rows<1 ) rows=1;
+	for( int y=0;y<t_h;y+=rows ){
+		int n=t_h-y<rows ? t_h-y : rows;
+		DWORD off=(DWORD)y*t_row,base=off-off%gran,delta=off-base;
+		unsigned char *view=(unsigned char*)MapViewOfFile( t_map,save ? FILE_MAP_WRITE : FILE_MAP_READ,0,base,delta+n*t_row );
+		if( !view ){
+			OutputDebugString( "gxCanvas: backup view could not be mapped, skipped\n" );
+			break;
+		}
+		for( int k=0;k<n;++k ){
+			unsigned char *pix=locked_surf+(y+k)*locked_pitch,*mem=view+delta+k*t_row;
+			if( save ) memcpy( mem,pix,t_row );else memcpy( pix,mem,t_row );
+		}
+		UnmapViewOfFile( view );
+	}
+	unlock();
 }
 
 ddSurf *gxCanvas::getSurface()const{
