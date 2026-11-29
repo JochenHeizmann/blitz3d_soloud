@@ -35,7 +35,11 @@ private:
 	ddSurf *main_surf,*surf,*z_surf,*cube_surfs[6];
 
 	mutable int mod_cnt;
-	mutable ddSurf *t_surf;
+	//backup of the pixels for restore() after a lost device: a pagefile-backed file mapping outside the
+	//process address space, mapped only in small pieces while copying (backup, restore)
+	mutable HANDLE t_map;
+	mutable int t_row,t_h;
+	void copyBackup( bool save )const;
 
 	mutable int locked_pitch,locked_cnt,lock_mod_cnt,remip_cnt;
 	mutable unsigned char *locked_surf;
