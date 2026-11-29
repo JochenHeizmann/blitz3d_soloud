@@ -294,6 +294,12 @@ void gxRuntime::flip( bool vwait ){
 	int n;
 	switch( gfx_mode ){
 		case 1:case 2:
+			//A desktop switch (lock screen, UAC prompt, Ctrl+Alt+Del) loses all surfaces. Under DWM no
+			//WM_PAINT follows, so the restore in windowProc never runs and the window stays frozen.
+			//Restore here once DirectDraw is usable again, without waiting: the next flip retries.
+			if( b->getSurface()->IsLost()==DDERR_SURFACELOST && graphics->dirDraw->TestCooperativeLevel()==DD_OK ){
+				if( !graphics->restore() ) gfx_lost=true;
+			}
 			if( vwait ) graphics->vwait();
 			f->setModify( b->getModify() );
 			if( f->getModify()!=mod_cnt ){
