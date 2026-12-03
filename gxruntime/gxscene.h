@@ -92,8 +92,9 @@ public:
 	void setFogMode( int mode );
 	void setZMode( int mode );
 	void setViewport( int x,int y,int w,int h );
-	void setOrthoProj( float nr,float fr,float nr_w,float nr_h );
-	void setPerspProj( float nr,float fr,float nr_w,float nr_h );
+	//sx,sy: image offset in normalized device coordinates (CameraShift)
+	void setOrthoProj( float nr,float fr,float nr_w,float nr_h,float sx=0,float sy=0 );
+	void setPerspProj( float nr,float fr,float nr_w,float nr_h,float sx=0,float sy=0 );
 	void setViewMatrix( const Matrix *matrix );
 	void setWorldMatrix( const Matrix *matrix );
 	void setRenderState( const RenderState &state );
@@ -119,7 +120,7 @@ private:
 	float fogrange_nr,fogrange_fr;
 	D3DVIEWPORT7 viewport;
 	bool ortho_proj;
-	float frustum_nr,frustum_fr,frustum_w,frustum_h;
+	float frustum_nr,frustum_fr,frustum_w,frustum_h,proj_sx,proj_sy;
 	D3DMATRIX projmatrix,viewmatrix,worldmatrix;
 	D3DMATRIX inv_viewmatrix;
 	D3DMATERIAL7 material;

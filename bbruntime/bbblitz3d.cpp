@@ -893,6 +893,11 @@ void  bbCameraViewport( Camera *c,int x,int y,int w,int h ){
 	c->setViewport( x,y,w,h );
 }
 
+void  bbCameraShift( Camera *c,float x,float y ){
+	debugCamera(c);
+	c->setShift( x,y );
+}
+
 void  bbCameraFogRange( Camera *c,float nr,float fr ){
 	debugCamera(c);
 	c->setFogRange( nr,fr );
@@ -2074,6 +2079,7 @@ void blitz3d_link( void (*rtSym)( const char *sym,void *pc ) ){
 
 	rtSym( "%CreateCamera%parent=0",bbCreateCamera );
 	rtSym( "CameraZoom%camera#zoom",bbCameraZoom );
+	rtSym( "CameraShift%camera#x#y",bbCameraShift );
 	rtSym( "CameraRange%camera#near#far",bbCameraRange );
 	rtSym( "CameraClsColor%camera#red#green#blue",bbCameraClsColor );
 	rtSym( "CameraClsMode%camera%cls_color%cls_zbuffer",bbCameraClsMode );

@@ -113,7 +113,7 @@ n_texs(0),tris_drawn(0){
 	fogmode=FOG_LINEAR;setFogMode( FOG_NONE );
 	zmode=-1;setZMode( ZMODE_NORMAL );
 	memset(&projmatrix,0,sizeof(projmatrix));
-	ortho_proj=true;frustum_nr=frustum_fr=frustum_w=frustum_h=0;setPerspProj( 1,1000,1,1 );
+	ortho_proj=true;frustum_nr=frustum_fr=frustum_w=frustum_h=proj_sx=proj_sy=0;setPerspProj( 1,1000,1,1 );
 	memset(&viewport,0,sizeof(viewport));viewport.dvMaxZ=1;setViewport( 0,0,target->getWidth(),target->getHeight() );
 	viewmatrix=nullmatrix;setViewMatrix( 0 );
 	worldmatrix=nullmatrix;setWorldMatrix( 0 );
@@ -323,9 +323,9 @@ void gxScene::setViewport( int x,int y,int w,int h ){
 	dir3dDev->SetViewport( &viewport );
 }
 
-void gxScene::setOrthoProj( float nr,float fr,float w,float h ){
-	if( ortho_proj && nr==frustum_nr && fr==frustum_fr && w==frustum_w && h==frustum_h ) return;
-	frustum_nr=nr;frustum_fr=fr;frustum_w=w;frustum_h=h;ortho_proj=true;
+void gxScene::setOrthoProj( float nr,float fr,float w,float h,float sx,float sy ){
+	if( ortho_proj && nr==frustum_nr && fr==frustum_fr && w==frustum_w && h==frustum_h && sx==proj_sx && sy==proj_sy ) return;
+	frustum_nr=nr;frustum_fr=fr;frustum_w=w;frustum_h=h;proj_sx=sx;proj_sy=sy;ortho_proj=true;
 	float W=2/w;
 	float H=2/h;
 	float Q=1/(fr-nr);
@@ -333,14 +333,18 @@ void gxScene::setOrthoProj( float nr,float fr,float w,float h ){
 	projmatrix._22=H;
 	projmatrix._33=Q;
 	projmatrix._34=0;
+	projmatrix._31=0;
+	projmatrix._32=0;
+	projmatrix._41=sx;
+	projmatrix._42=sy;
 	projmatrix._43=-Q*nr;
 	projmatrix._44=1;
 	dir3dDev->SetTransform( D3DTRANSFORMSTATE_PROJECTION,&projmatrix );
 }
 
-void gxScene::setPerspProj( float nr,float fr,float w,float h ){
-	if( !ortho_proj && nr==frustum_nr && fr==frustum_fr && w==frustum_w && h==frustum_h ) return;
-	frustum_nr=nr;frustum_fr=fr;frustum_w=w;frustum_h=h;ortho_proj=false;
+void gxScene::setPerspProj( float nr,float fr,float w,float h,float sx,float sy ){
+	if( !ortho_proj && nr==frustum_nr && fr==frustum_fr && w==frustum_w && h==frustum_h && sx==proj_sx && sy==proj_sy ) return;
+	frustum_nr=nr;frustum_fr=fr;frustum_w=w;frustum_h=h;proj_sx=sx;proj_sy=sy;ortho_proj=false;
 	float W=2*nr/w;
 	float H=2*nr/h;
 	float Q=fr/(fr-nr);
@@ -348,6 +352,11 @@ void gxScene::setPerspProj( float nr,float fr,float w,float h ){
 	projmatrix._22=H;
 	projmatrix._33=Q;
 	projmatrix._34=1;
+	//w is z here: the offset goes into the z row so it stays the same after the divide
+	projmatrix._31=sx;
+	projmatrix._32=sy;
+	projmatrix._41=0;
+	projmatrix._42=0;
 	projmatrix._43=-Q*nr;
 	projmatrix._44=0;
 	dir3dDev->SetTransform( D3DTRANSFORMSTATE_PROJECTION,&projmatrix );

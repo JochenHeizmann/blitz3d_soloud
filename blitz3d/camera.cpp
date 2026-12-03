@@ -6,6 +6,7 @@ extern gxScene *gx_scene;
 
 Camera::Camera(){
 	setZoom( 1 );
+	setShift( 0,0 );
 	setRange( 1,1000 );
 	setViewport( 0,0,0,0 );
 	setClsColor( Vector() );
@@ -18,6 +19,12 @@ Camera::Camera(){
 
 void Camera::setZoom( float z ){
 	zoom=z;
+	local_valid=false;
+}
+
+//image offset in viewport pixels: unlike moving the viewport it may be negative, D3D7 rejects a viewport outside the target
+void Camera::setShift( float x,float y ){
+	shift_x=x;shift_y=y;
 	local_valid=false;
 }
 
@@ -60,7 +67,10 @@ const Frustum &Camera::getFrustum()const{
 		float ar=(float)vp_h/vp_w;
 		frustum_w=frustum_nr*2/zoom;
 		frustum_h=frustum_nr*2/zoom*ar;
-		new( &local_frustum ) Frustum( frustum_nr,frustum_fr,frustum_w,frustum_h );
+		//the shifted image shows up to the shift beyond each edge: cull with a wider frustum so nothing pops in there
+		float cw=frustum_w*(vp_w+2*fabs(shift_x))/vp_w;
+		float ch=frustum_h*(vp_h+2*fabs(shift_y))/vp_h;
+		new( &local_frustum ) Frustum( frustum_nr,frustum_fr,cw,ch );
 		local_valid=true;
 	}
 	return local_frustum;
@@ -92,9 +102,9 @@ bool Camera::beginRenderFrame(){
 	gx_scene->setViewport( vp_x,vp_y,vp_w,vp_h );
 	gx_scene->clear( &(cls_color.x),1,1,cls_argb,cls_z );
 	if( proj_mode==PROJ_ORTHO ){
-		gx_scene->setOrthoProj( frustum_nr,frustum_fr,frustum_w,frustum_h );
+		gx_scene->setOrthoProj( frustum_nr,frustum_fr,frustum_w,frustum_h,shift_x*2/vp_w,-shift_y*2/vp_h );
 	}else{
-		gx_scene->setPerspProj( frustum_nr,frustum_fr,frustum_w,frustum_h );
+		gx_scene->setPerspProj( frustum_nr,frustum_fr,frustum_w,frustum_h,shift_x*2/vp_w,-shift_y*2/vp_h );
 	}
 	gx_scene->setFogRange( fog_nr,fog_fr );
 	gx_scene->setFogColor( (float*)&fog_color.x );

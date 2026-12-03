@@ -25,6 +25,7 @@ public:
 	void setFogColor( const Vector &v );
 	void setFogRange( float nr,float fr );
 	void setFogMode( int mode );
+	void setShift( float x,float y );
 
 	//called by world
 	bool beginRenderFrame();
@@ -40,6 +41,7 @@ public:
 
 private:
 	float zoom;
+	float shift_x,shift_y;
 	int vp_x,vp_y,vp_w,vp_h;
 	Vector cls_color;
 	bool cls_argb,cls_z;
