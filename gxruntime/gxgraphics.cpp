@@ -243,22 +243,14 @@ gxFont *gxGraphics::loadFont( const string &f,int height,int flags ){
 		t=f;
 	}
 
-	//save and turn off font smoothing....
-	BOOL smoothing=FALSE;
-	SystemParametersInfo( SPI_GETFONTSMOOTHING,0,&smoothing,0 );
-	SystemParametersInfo( SPI_SETFONTSMOOTHING,FALSE,0,0 );
-
-	HFONT hfont=CreateFont( 
+	//no anti-aliasing per font: toggling SPI_SETFONTSMOOTHING left it off system-wide when the process died here
+	HFONT hfont=CreateFont(
 		height,0,0,0,
 		bold,italic,underline,strikeout,
-		ANSI_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,DEFAULT_QUALITY,
+		ANSI_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,NONANTIALIASED_QUALITY,
 		DEFAULT_PITCH|FF_DONTCARE,t.c_str() );
 
-	if( !hfont ){
-		//restore font smoothing
-		SystemParametersInfo( SPI_SETFONTSMOOTHING,smoothing,0,0 );
-		return 0;
-	}
+	if( !hfont ) return 0;
 
 	HDC hdc=CreateCompatibleDC( 0 );
 	HFONT pfont=(HFONT)SelectObject( hdc,hfont );
@@ -268,7 +260,6 @@ gxFont *gxGraphics::loadFont( const string &f,int height,int flags ){
 		SelectObject( hdc,pfont );
 		DeleteDC( hdc );
 		DeleteObject( hfont );
-		SystemParametersInfo( SPI_SETFONTSMOOTHING,smoothing,0,0 );
 		return 0;
 	}
 	height=tm.tmHeight;
@@ -335,9 +326,6 @@ gxFont *gxGraphics::loadFont( const string &f,int height,int flags ){
 			c->backup();
 			gxFont *font=d_new gxFont( this,c,tm.tmMaxCharWidth,height,first,last+1,tm.tmDefaultChar,offs,widths );
 			font_set.insert( font );
-
-			//restore font smoothing
-			SystemParametersInfo( SPI_SETFONTSMOOTHING,smoothing,0,0 );
 			return font;
 		}else{
 		}
@@ -348,9 +336,6 @@ gxFont *gxGraphics::loadFont( const string &f,int height,int flags ){
 	delete[] as;
 	delete[] widths;
 	delete[] offs;
-
-	//restore font smoothing
-	SystemParametersInfo( SPI_SETFONTSMOOTHING,smoothing,0,0 );
 	return 0;
 }
 
